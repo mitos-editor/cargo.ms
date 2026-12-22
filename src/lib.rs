@@ -1,4 +1,6 @@
-use mitos_plugin::{CommandContext, PickerAction, PickerItem, Plugin, Result};
+use mitos_plugin::{
+    CommandContext, PickerAction, PickerItem, Plugin, ProcessOptions, Result, WorkingDirectory,
+};
 use serde::Deserialize;
 
 #[derive(Deserialize)]
@@ -60,6 +62,13 @@ fn file(root: &str, path: &str) -> Option<String> {
 }
 
 fn setup(editor: &mut Plugin) {
+    for (name, pattern) in [
+        ("sources", "**/*.rs"),
+        ("manifests", "**/Cargo.toml"),
+        ("lockfile", "**/Cargo.lock"),
+    ] {
+        editor.on_files_changed(name, pattern, |ctx| ctx.set_statusline(""));
+    }
     editor.command("packages", "Open a workspace package manifest", |ctx, _| {
         let root = ctx.workspace_root()?;
         let rows: Vec<_> = metadata(ctx)?
@@ -81,75 +90,92 @@ fn setup(editor: &mut Plugin) {
         ctx.ui().pick("Cargo packages", rows)
     });
 
-    editor.command(
-        "check",
-        "Check Rust code and jump to compiler messages",
-        |ctx, _| {
-            let root = ctx.workspace_root()?;
-            let workspace = metadata(ctx)?.workspace_root;
-            ctx.process().progress("Running cargo check")?;
-            let output =
-                ctx.process()
-                    .run(&["cargo", "check", "--offline", "--message-format=json"])?;
-            let mut rows = Vec::new();
-            let mut first = None;
-            for line in output.stdout.lines() {
-                let Ok(Message { message: d }) = serde_json::from_str(line) else {
-                    continue;
+    editor
+        .command(
+            "check",
+            "Check Rust code and jump to compiler messages",
+            |ctx, args| {
+                let root = ctx.workspace_root()?;
+                ctx.process().progress("Running cargo check")?;
+                let mut argv = vec!["cargo", "check", "--offline", "--message-format=json"];
+                let (workspace, directory) = if args.flag("workspace") {
+                    argv.push("--workspace");
+                    (root.clone(), WorkingDirectory::Workspace)
+                } else {
+                    (metadata(ctx)?.workspace_root, WorkingDirectory::Current)
                 };
-                let text: String = d
-                    .message
-                    .chars()
-                    .filter(|c| !c.is_control())
-                    .take(100)
-                    .collect();
-                if d.level == "error" && first.is_none() {
-                    first = Some(text.clone());
-                }
-                let Some(span) = d.spans.iter().find(|s| s.is_primary) else {
-                    continue;
-                };
-                let Some(path) = file(&root, &span.file_name).or_else(|| {
-                    if span.file_name.starts_with(['/', '\\']) || span.file_name.contains(':') {
-                        return None;
-                    }
-                    file(&root, &format!("{workspace}/{}", span.file_name))
-                }) else {
-                    continue;
-                };
-                let line = span.line_start;
-                let label = format!("{}  {text}  {path}:{line}", d.level);
-                rows.push((
-                    PickerItem::new(rows.len().to_string(), label).location(&path, Some(line)),
-                    PickerAction::open_file(path, Some(line)),
-                ));
-                if rows.len() == 200 {
-                    break;
-                }
-            }
-            let passed = output.exit_code == Some(0);
-            if !rows.is_empty() {
-                return ctx.ui().pick(
-                    if passed {
-                        "Cargo check"
-                    } else {
-                        "Cargo check failed"
+                let output = ctx.process().run_with(
+                    &argv,
+                    ProcessOptions {
+                        directory,
+                        ..Default::default()
                     },
-                    rows,
-                );
-            }
-            if passed {
-                return ctx.ui().message("Cargo check passed");
-            }
-            Err(first.unwrap_or_else(|| {
-                output
-                    .stderr
-                    .lines()
-                    .find(|l| l.starts_with("error"))
-                    .unwrap_or("Cargo check failed. Run cargo check in a terminal for details.")
-                    .into()
-            }))
-        },
-    );
+                )?;
+                let mut rows = Vec::new();
+                let mut first = None;
+                for line in output.stdout.lines() {
+                    let Ok(Message { message: d }) = serde_json::from_str(line) else {
+                        continue;
+                    };
+                    let text: String = d
+                        .message
+                        .chars()
+                        .filter(|c| !c.is_control())
+                        .take(100)
+                        .collect();
+                    if d.level == "error" && first.is_none() {
+                        first = Some(text.clone());
+                    }
+                    let Some(span) = d.spans.iter().find(|s| s.is_primary) else {
+                        continue;
+                    };
+                    let Some(path) = file(&root, &span.file_name).or_else(|| {
+                        if span.file_name.starts_with(['/', '\\']) || span.file_name.contains(':') {
+                            return None;
+                        }
+                        file(&root, &format!("{workspace}/{}", span.file_name))
+                    }) else {
+                        continue;
+                    };
+                    let line = span.line_start;
+                    let label = format!("{}  {text}  {path}:{line}", d.level);
+                    rows.push((
+                        PickerItem::new(rows.len().to_string(), label).location(&path, Some(line)),
+                        PickerAction::open_file(path, Some(line)),
+                    ));
+                    if rows.len() == 200 {
+                        break;
+                    }
+                }
+                let passed = output.exit_code == Some(0);
+                ctx.set_statusline(if passed {
+                    "Cargo check passed"
+                } else {
+                    "Cargo check failed"
+                })?;
+                if !rows.is_empty() {
+                    return ctx.ui().pick(
+                        if passed {
+                            "Cargo check"
+                        } else {
+                            "Cargo check failed"
+                        },
+                        rows,
+                    );
+                }
+                if passed {
+                    return ctx.ui().message("Cargo check passed");
+                }
+                Err(first.unwrap_or_else(|| {
+                    output
+                        .stderr
+                        .lines()
+                        .find(|l| l.starts_with("error"))
+                        .unwrap_or("Cargo check failed. Run cargo check in a terminal for details.")
+                        .into()
+                }))
+            },
+        )
+        .flag("workspace");
 }
 mitos_plugin::export!(setup);
