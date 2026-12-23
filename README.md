@@ -8,17 +8,15 @@ to keep the result visible until a Rust file, manifest or lockfile changes.
 
 Both commands use Cargo in offline mode. Fetch missing dependencies first. The picker shows up to 200 entries in the Mitos workspace. Cargo can run build scripts and procedural macros during a check.
 
-## Try the preview
+## Install
 
-Use [Mitos with the experimental 0.3 API](https://github.com/mitos-editor/mitos/pull/1519).
-Check `ms --health --summary` before installing. Download the `plugin` artifact
-from this branch’s CI run, unzip it and run
+Check that `ms --health --summary` shows plugin API 0.3, then run
 
 ```fish
-ms --install-plugin cargo.tar.gz
+ms --install-plugin mitos-editor/cargo.ms
 ```
 
-The public release still works with API 0.2.
+If you still use API 0.2, pin [v0.1.0](https://github.com/mitos-editor/cargo.ms/releases/tag/v0.1.0) in your [Mitos config](https://github.com/mitos-editor/mitos/blob/main/book/src/plugins.md#keep-your-plugin-list-in-configtoml).
 
 ## Build locally
 
