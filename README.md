@@ -2,18 +2,21 @@
 
 Open a file in a Rust project. Use `:cargo.packages` to open a package’s `Cargo.toml`. Use `:cargo.check` to run `cargo check` from the saved file’s directory and jump to a compiler message.
 
+Run `:cargo.check --workspace` at any depth to check all packages from a
+workspace with a top-level `Cargo.toml`. Add `"plugins"` to your status line
+to keep the result visible until a Rust file, manifest or lockfile changes.
+
 Both commands use Cargo in offline mode. Fetch missing dependencies first. The picker shows up to 200 entries in the Mitos workspace. Cargo can run build scripts and procedural macros during a check.
 
 ## Install
 
-Use the experimental Mitos plugin API 0.2. Check your version with
-`ms --health --summary`.
+Check that `ms --health --summary` shows plugin API 0.3, then run
 
 ```fish
 ms --install-plugin mitos-editor/cargo.ms
 ```
 
-In an open editor, run `:plugin-reload cargo`. Only run tools in a project you trust. Use `:workspace-trust` to review access.
+If you still use API 0.2, pin [v0.1.0](https://github.com/mitos-editor/cargo.ms/releases/tag/v0.1.0) in your [Mitos config](https://github.com/mitos-editor/mitos/blob/main/book/src/plugins.md#keep-your-plugin-list-in-configtoml).
 
 ## Build locally
 
