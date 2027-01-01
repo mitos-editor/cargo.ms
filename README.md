@@ -10,7 +10,7 @@ Both commands use Cargo in offline mode. Fetch missing dependencies first. The p
 
 ## Install
 
-Check that `ms --health --summary` shows plugin API 0.3, then run
+Check that `ms --health --summary` shows plugin API 0.5, then run
 
 ```fish
 ms --install-plugin mitos-editor/cargo.ms
